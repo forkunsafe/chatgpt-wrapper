@@ -2,7 +2,7 @@
 
 An independent personal instance alongside your work account. Unofficial community tooling; not affiliated with OpenAI. This repository distributes only the wrapper source, never the ChatGPT app or its artwork.
 
-Builds `~/Applications/ChatGPT Personal.app` from `/Applications/ChatGPT.app`, preserving its bundle identifier (`com.openai.codex`). The official bundle is only read. Personal data is never copied into a bundle or reset.
+Builds `~/Applications/ChatGPT Personal.app` as a small launcher containing a copy of `/Applications/ChatGPT.app`. The launcher has its own identifier (`local.chatgpt-personal.launcher`); the nested ChatGPT retains `com.openai.codex`, its original executable, Apple developer signature and all entitlements. The official installed bundle is only read. Personal data is never copied into a bundle or reset.
 
 The Go launcher replaces itself with the preserved original executable using `exec`. Finder, Dock, Spotlight and `open` therefore pass through the same launcher without a terminal or waiting parent process. It sets `CODEX_HOME=$HOME/.codex-personal` and enforces `--user-data-dir=$HOME/Library/Application Support/ChatGPT-Personal`, removing caller profile overrides and preserving other arguments. HOME is unchanged. Chromium's separate data directory provides independent browser sessions and single-instance locks; CODEX_HOME separately isolates Codex configuration, credentials and sessions.
 
@@ -19,7 +19,7 @@ chatgpt-personal open
 chatgpt-personal verify
 ```
 
-Homebrew installs the tools and Go dependency; the second command builds your local Personal copy. Quit Personal before rebuilding. The app lives at `~/Applications/ChatGPT Personal.app`: keep it there, launch it from Spotlight/Finder, or pin it to the Dock. The installed app runs without Homebrew or Go.
+Homebrew installs the tools and Go dependency; the second command builds your local Personal copy. Quit Personal before rebuilding. The app lives at `~/Applications/ChatGPT Personal.app`: keep it there and launch it from Spotlight/Finder or `chatgpt-personal open`. Pin this outer launcher from Finder if desired. Do not pin the running nested ChatGPT icon: its direct launch bypasses the Personal environment. The installed app runs without Homebrew or Go.
 
 ```sh
 brew upgrade chatgpt-wrapper       # update wrapper tools, without touching your app/data
@@ -45,12 +45,14 @@ open "$HOME/Applications/ChatGPT Personal.app"
 
 Quit Personal before installation or rebuild. The scripts inspect both profile arguments and executable paths inside the installed Personal bundle, including helpers; they fail closed if process inspection is unavailable. They never kill processes. Existing profile directories are preserved, including their contents and permissions. Missing directories are created.
 
-Each build starts with a fresh `ditto` copy. The original CFBundleExecutable is read from Info.plist and renamed once in that fresh copy. The original icon is read from CFBundleIconFile; a purple P badge is rendered into a full iconset and converted with `iconutil`. The app's dynamic `CodexAppIconBaseName` icon is also badged. Supply `assets/Personal.icns` to override generation. Only copied presentation metadata, launcher, icon assets and signatures are changed; CFBundleIdentifier stays intact.
+Each build copies the official app into `Contents/Helpers/ChatGPT Personal.app` without editing its executable, Info.plist or signed assets. The outer Go launcher executes that app with Personal's profile. A relative `Contents/Resources/cua_node` symlink keeps the helper path usable by CLI sessions opened before the update. It also enforces `CODEX_ELECTRON_USER_DATA_PATH` and clears `ELECTRON_RUN_AS_NODE`, so inherited Electron settings cannot override the profile or turn the launch into a Node process.
 
-When opening the **official** app from a terminal/agent that already has Personal's CODEX_HOME, clear that variable for the launch:
+A purple P icon is generated from the official icon (or supplied as `assets/Personal.icns`). The launcher uses it as its normal bundle icon; the nested app uses a Finder custom icon assigned through `NSWorkspace`. Finder's custom-icon metadata does not change the signed executable. The running application may still be named **ChatGPT** in macOS and share OS-level identity with the official app; distinguish Personal by its P icon. The icon was manually confirmed in Dock during the signed-app pilot; upstream icon modes may override it.
+
+When opening the **official** app from a terminal/agent that already has Personal's CODEX_HOME, clear the inherited profile variables for the launch:
 
 ```sh
-env -u CODEX_HOME open /Applications/ChatGPT.app
+env -u CODEX_HOME -u CODEX_ELECTRON_USER_DATA_PATH -u ELECTRON_RUN_AS_NODE open /Applications/ChatGPT.app
 ```
 
 `open` inherits its caller's environment. An already running official process keeps its original environment: quit only the official app before this corrective launch. With CODEX_HOME unset, Codex uses `~/.codex` (and its current symlink target). The Personal launcher changes only its own process environment, never launchd's global environment. `verify.sh` detects an official process accidentally launched with Personal's CODEX_HOME. Upstream UI text may still say ChatGPT even though Finder/Dock metadata and icons are Personal.
@@ -81,15 +83,13 @@ After successful installed-app verification, **only the most recent previous ins
 
 After successful normal installation, `build.log` and `install.log` are copied to a small per-run directory under `~/Library/Logs/ChatGPT-Personal/builds/`, and the marked temporary workspace (copied app, Go/Swift caches and icon intermediates) is deleted. A failure keeps the workspace for diagnosis. `--build-only` intentionally retains its output instead of installing/cleaning it. If log archiving fails, the workspace is retained. Cleanup never targets profile/Codex data or the official app. If interrupted, inspect any `.chatgpt-personal-install.lock` and backups before manually removing the empty lock.
 
-Original entitlements are captured. Unchanged nested frameworks, plugins and helpers keep their original official signatures and entitlements: re-signing a privileged Codex helper ad-hoc makes macOS kill it, preventing startup policy loading. Only the renamed main executable and outer bundle/Go launcher are signed ad-hoc, from inside out, without `--deep` signing. Deep strict verification still checks the whole bundle.
+Only the outer Go launcher is signed ad-hoc. The nested app keeps its original OpenAI signature, including application identity, Keychain access groups and push entitlements. This avoids the `A required entitlement is not present` executor failure and notification `Bundle identifier mismatch` observed with the former ad-hoc main executable.
 
-The preserved main executable retains ordinary permissions and JIT entitlements, but removes Apple's application identifier, team identifier, push environment, associated domains, communication-notification entitlement and keychain access groups, which AMFI cannot validate for an ad-hoc executable. It adds `com.apple.security.cs.disable-library-validation` to load the original developer-signed frameworks without sharing their Team ID. The Go launcher has no entitlements. All payloads are compared against this explicit expected policy before installation. Original/effective payloads remain in failed or build-only workspaces; successful installations retain the command logs.
-
-Ad-hoc signing removes Apple's developer signature/notarization identity. Keychain, push notifications, application groups, automation, TCC and privileged computer-use helpers may behave differently; retaining an entitlement doesn't grant Apple's privileges. Re-signing may prompt for permissions. Signature validity does not prove all upstream features work.
+The source and pre-icon bundle are checked with `codesign --verify --deep --strict`. After assigning the Finder icon, normal deep signature verification is used: `--strict` rejects the custom icon resource fork even though ordinary signature verification and Gatekeeper accept the notarized nested app. Verification requires an Apple developer anchor for the nested app and checks its recorded source CDHash and Info.plist hash. This preserves the official entitlements; signature validation alone does not prove every upstream feature works.
 
 Unread indicators and Dock badges are not guaranteed. A missing unread indicator was also reproduced using the unmodified official executable with the same personal profile; the account/profile or upstream client behavior remains unresolved.
 
-Verification checks metadata, icon, native launcher, preserved executable, source metadata, data directories and signatures. It checks CODEX_HOME and profile arguments if the preserved main executable is running, without printing other environment variables. The source Info.plist SHA-256 is recorded; builds compare source metadata/CDHash before/after, and verification checks the metadata hash when source versions match. This detects accidental source changes during the build, not arbitrary historical changes to every source file. Keeping the same bundle ID means LaunchServices, URL handlers and some OS-level services may share identity; use the full Personal app path when launching. Profile/Codex isolation does not promise isolation of Keychain, application groups or macOS permissions.
+Verification checks metadata, icon, native launcher, preserved executable, source metadata, data directories and signatures. It checks CODEX_HOME and profile arguments if the preserved main executable is running, without printing other environment variables. The source Info.plist SHA-256 is recorded; builds compare source metadata/CDHash before/after, and verification checks the metadata hash when source versions match. This detects accidental source changes during the build, not arbitrary historical changes to every source file. The nested app retaining the official bundle ID means LaunchServices, URL handlers and some OS-level services may share identity; use the full Personal app path when launching. Profile/Codex isolation does not promise isolation of Keychain, application groups or macOS permissions.
 
 ## Uninstall
 

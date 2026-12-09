@@ -43,7 +43,7 @@ SLOT=$(mktemp -d "$HOME/Applications/.chatgpt-personal.XXXXXXXX")
 phase "Copy verified app to the installation filesystem"
 run_logged ditto "$NEW" "$SLOT/ChatGPT Personal.app"
 phase "Verify the installation copy"
-run_logged codesign --verify --deep --strict "$SLOT/ChatGPT Personal.app"
+run_logged "$ROOT/verify.sh" --app "$SLOT/ChatGPT Personal.app" --staged
 not_running
 phase "Replace Personal and register it with Finder/Dock"
 had_previous=false

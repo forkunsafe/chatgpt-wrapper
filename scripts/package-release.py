@@ -17,7 +17,7 @@ output.mkdir(parents=True, exist_ok=False)
 # No app bundles, diagnostics, Git history, credentials or upstream icon assets.
 files = ["README.md", "LICENSE", "VERSION", "bin/chatgpt-personal",
          "install.sh", "update.sh", "verify.sh", "uninstall.sh",
-         "install-autoupdate.sh", "uninstall-autoupdate.sh", "assets/icon.swift",
+         "install-autoupdate.sh", "uninstall-autoupdate.sh", "assets/icon.swift", "assets/set-icon.swift",
          "launcher/go.mod", "launcher/main.go", "launcher/main_test.go"]
 files += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "lib").glob("*.sh"))]
 files += [str(p.relative_to(ROOT)) for p in sorted((ROOT / "tests").glob("*.sh"))]

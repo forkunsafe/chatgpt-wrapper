@@ -8,7 +8,7 @@ target = ROOT / "dist/publication/github-chatgpt-wrapper"
 target.mkdir(parents=True, exist_ok=False)
 files = ["README.md", "LICENSE", "VERSION", "install.sh",
          "update.sh", "verify.sh", "uninstall.sh", "install-autoupdate.sh",
-         "uninstall-autoupdate.sh", "bin/chatgpt-personal", "assets/icon.swift",
+         "uninstall-autoupdate.sh", "bin/chatgpt-personal", "assets/icon.swift", "assets/set-icon.swift",
          "launcher/go.mod", "launcher/main.go", "launcher/main_test.go",
          "packaging/chatgpt-wrapper.rb.in", "scripts/package-release.py",
          "scripts/stage-publication.py"]
